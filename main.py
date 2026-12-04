@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, WebAppInfo
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp, Update, WebAppInfo
 from telegram.ext import Application, CommandHandler, ContextTypes, CallbackQueryHandler
 from signal_engine import analyze
 
@@ -158,6 +158,18 @@ async def lifespan(app: FastAPI):
         bot_app.add_handler(CommandHandler("otc", otc_command))
         bot_app.add_handler(CallbackQueryHandler(callback))
         await bot_app.initialize()
+        # Expose the Mini App through Telegram's persistent chat menu as well
+        # as the /start inline button.
+        try:
+            await bot_app.bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(
+                    text="Открыть терминал",
+                    web_app=WebAppInfo(url=WEBAPP_URL),
+                )
+            )
+            log.info("Telegram Mini App chat menu button configured")
+        except Exception:
+            log.exception("Could not configure Telegram Mini App menu button")
         await bot_app.start()
         await bot_app.updater.start_polling(drop_pending_updates=True)
         log.info("BinoDex Telegram polling started")
