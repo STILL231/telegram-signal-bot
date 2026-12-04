@@ -129,9 +129,10 @@ async def forex_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "/start — открыть меню BinoDex\n"
-        "/otc EUR/USD-OTC 1m — получить анализ\n"
-        "Доступно: 30s, 1m, 5m, 15m. Только BinoDex OTC."
+        "/start — открыть NEBULA SIGNAL Mini App\n"
+        "/otc EUR/USD-OTC 1m — анализ BinoDex OTC\n"
+        "/forex EUR/USD 1m — анализ Forex\n"
+        "BinoDex: 30s, 1m, 5m, 15m. Forex: 1m, 5m, 15m."
     )
 
 async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -192,7 +193,7 @@ async def lifespan(app: FastAPI):
         await bot_app.stop()
         await bot_app.shutdown()
 
-app = FastAPI(title="BinoDex Signal", lifespan=lifespan)
+app = FastAPI(title="NEBULA SIGNAL", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory="web"), name="static")
 
 @app.get("/")
