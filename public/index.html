@@ -10,7 +10,7 @@ table{width:100%;border-collapse:collapse;text-align:left}th{font-size:10px;colo
 </style></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">N</div><div><h1>NEBULA TRADER</h1><small>MARKET INTELLIGENCE TERMINAL</small></div></div><div class="right"><span class="pill"><i class="dot"></i><span id="connection">ИСТОЧНИК НЕ ПОДКЛЮЧЁН</span></span><span class="pill">v0.1 · BETA</span></div></header>
-<section class="hero"><div><div class="eyebrow">BINARY MARKET ANALYTICS</div><h2>Торговые решения — на основе данных.</h2><p>Анализ OTC-инструментов BinoDex. Сначала проверяем рынок и статистику, затем показываем сигнал. Без автоматических сделок и доступа к депозиту.</p></div><div class="actions"><button class="btn" id="refresh">↻ Обновить</button><button class="btn primary" id="scan" disabled>Сканировать рынок</button></div></section>
+<section class="hero"><div><div class="eyebrow">BINARY MARKET ANALYTICS</div><h2>Торговые решения — на основе данных.</h2><p>Анализ OTC-инструментов BinoDex. Сначала проверяем рынок и статистику, затем показываем сигнал. Без автоматических сделок и доступа к депозиту.</p></div><div class="actions"><button class="btn" id="refresh">↻ Обновить</button><button class="btn primary" id="scan">Сканировать рынок</button></div></section>
 <section class="grid"><div class="metric"><label>РЫНОЧНЫХ ИНСТРУМЕНТОВ</label><strong>—</strong><small>ожидается подключение котировок</small></div><div class="metric"><label>АКТИВНЫХ СИГНАЛОВ</label><strong>0</strong><small>нет подтверждённых данных</small></div><div class="metric"><label>ТОЧНОСТЬ СТРАТЕГИИ</label><strong>—</strong><small>не рассчитана на истории</small></div><div class="metric"><label>ПОСЛЕДНЕЕ ОБНОВЛЕНИЕ</label><strong id="clock">—</strong><small>время устройства</small></div></section>
 <section class="layout"><div class="panel"><div class="panelhead"><div><h3>Сканер активов</h3><div class="sub">BinoDex OTC · список появится после подключения источника</div></div><div class="tabs" id="frames"><button class="tab active" data-frame="30s">30с</button><button class="tab" data-frame="1m">1м</button><button class="tab" data-frame="2m">2м</button><button class="tab" data-frame="5m">5м</button></div></div><div class="tablewrap"><table><thead><tr><th>ИНСТРУМЕНТ</th><th>ЦЕНА</th><th>НАПРАВЛЕНИЕ</th><th>СИЛА</th></tr></thead><tbody><tr><td colspan="4"><div class="empty"><b>Ожидаем подключение котировок</b>Сигналы не будут создаваться из случайных или демонстрационных цен.<br>Выбранный интервал: <span id="selected">30s</span></div></td></tr></tbody></table></div></div>
 <aside class="panel"><div class="panelhead"><h3>Последний сигнал</h3><span class="sub">LIVE FEED</span></div><div class="signal"><div class="sub">СТАТУС АНАЛИЗА</div><div class="big">WAIT</div><p>Нет подтверждённого потока котировок. Система не выдаёт BUY/SELL без свежих свечей и проверки условий стратегии.</p><span class="tag">ДАННЫЕ НЕ ПОДКЛЮЧЕНЫ</span></div><div class="panelhead"><h3>Условия сигнала</h3></div><div class="steps"><div class="step"><span class="num">1</span><span>Свежие свечи и контроль пропусков данных</span></div><div class="step"><span class="num">2</span><span>EMA, RSI, MACD и ADX — расчёт по закрытым свечам</span></div><div class="step"><span class="num">3</span><span>Подтверждение направления и фильтр волатильности</span></div><div class="step"><span class="num">4</span><span>Исторический тест и журнал каждого прогноза</span></div></div></aside></section>
@@ -20,4 +20,25 @@ table{width:100%;border-collapse:collapse;text-align:left}th{font-size:10px;colo
 const clock=document.getElementById('clock');function tick(){clock.textContent=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}tick();setInterval(tick,1000);
 document.querySelectorAll('[data-frame]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-frame]').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById('selected').textContent=b.dataset.frame;}));
 document.getElementById('refresh').addEventListener('click',()=>{tick();const b=document.getElementById('refresh');b.textContent='✓ Обновлено';setTimeout(()=>b.textContent='↻ Обновить',1300)});
+</script>
+<script>
+const API_BASE="https://nebula-trader-api.onrender.com";
+const statusNode=document.querySelector(".signal p");
+const scanBtn=document.getElementById("scan");
+const scanText=scanBtn.textContent;
+function fmt(v){return v===null||v===undefined?"—":Number(v).toFixed(5)}
+function showApiError(msg){document.querySelector(".signal .big").textContent="WAIT";statusNode.textContent=msg;document.querySelector(".signal .tag").textContent="НЕТ ПОДТВЕРЖДЁННЫХ ДАННЫХ"}
+document.getElementById("scan").addEventListener("click",async()=>{
+ const b=document.getElementById("scan");b.disabled=true;b.textContent="Сканирую…";
+ try{
+  const tf=document.getElementById("selected").textContent;
+  const r=await fetch(API_BASE+"/api/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol:"EUR/USD-OTC",interval:tf})});
+  const d=await r.json();if(!r.ok)throw new Error(d.detail||"API недоступен");
+  const ready=d.results.filter(x=>!x.error);const signals=d.results.filter(x=>["BUY","SELL"].includes(x.signal));
+  statusNode.textContent="Проверено: "+ready.length+"/"+d.results.length+" · BUY/SELL: "+signals.length;
+  const box=document.querySelector(".signal .big");box.textContent=d.best?d.best.signal:"WAIT";
+  document.querySelector(".signal .tag").textContent=d.best?d.best.symbol+" · "+d.best.score+"/7":"НЕТ ПОДТВЕРЖДЁННОГО СИГНАЛА";
+ }catch(e){showApiError(e.message)}finally{b.disabled=false;b.textContent=scanText}
+});
+document.querySelector(".signal").addEventListener("click",async()=>{});
 </script></body></html>
