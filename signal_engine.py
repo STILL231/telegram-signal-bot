@@ -47,10 +47,22 @@ async def _candles(symbol, interval):
             params={"venue": "binodex", "symbol": symbol, "tf": INTERVALS[interval], "limit": 120},
             headers={"Authorization": "Bearer " + key},
         )
-        if response.status_code == 401:
-            raise RuntimeError("OTCharts отклонил API-ключ: проверь OTCHARTS_API_KEY в Render.")
-        if response.status_code == 429:
-            raise RuntimeError("Исчерпан лимит бесплатных запросов OTCharts. Сигнал не сформирован.")
+        if response.status_code in (401, 402, 403, 429):
+            try:
+                payload = response.json()
+                provider_error = payload.get("error") or payload.get("message") or payload.get("detail")
+            except (ValueError, TypeError):
+                provider_error = None
+            if response.status_code == 401:
+                raise RuntimeError("OTCharts не принял ключ. Проверь OTCHARTS_API_KEY и подтверждение email в аккаунте OTCharts.")
+            if response.status_code == 402:
+                detail = f" Ответ OTCharts: {provider_error}" if provider_error else ""
+                raise RuntimeError("OTCharts вернул 402: тариф или доступ API для этого аккаунта не активен. Это не ошибка Telegram или Render. Проверь раздел API plans в аккаунте OTCharts или напиши support@otcharts.com." + detail)
+            if response.status_code == 403:
+                detail = f" Ответ OTCharts: {provider_error}" if provider_error else ""
+                raise RuntimeError("OTCharts запретил доступ к этому рынку или инструменту по текущему тарифу." + detail)
+            detail = f" Ответ OTCharts: {provider_error}" if provider_error else ""
+            raise RuntimeError("Лимит запросов OTCharts исчерпан; сигнал не сформирован." + detail)
         response.raise_for_status()
         data = response.json()
     rows = data.get("candles") if isinstance(data, dict) else None
