@@ -13,7 +13,7 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("binodex-signal")
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 PORT = int(os.getenv("PORT", "8000"))
-WEBAPP_URL = os.getenv("WEBAPP_URL", "https://telegram-signal-bot-7u0k.onrender.com").strip().rstrip("/")
+WEBAPP_URL = os.getenv("WEBAPP_URL", "https://nova-signal-still231.onrender.com").strip().rstrip("/")
 bot_app: Application | None = None
 
 # Free OTCharts tier is limited to five symbols. Keep the list explicit and never
@@ -30,7 +30,7 @@ def terminal_text(context):
     symbol = context.user_data.get("symbol", ASSETS[0])
     interval = context.user_data.get("interval", "1m")
     return (
-        "⚡ <b>BINODEX SIGNAL</b>\n"
+        "✦ <b>NEBULA SIGNAL</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "🌐 Площадка: <b>BinoDex OTC</b>\n"
         f"💱 Инструмент: <b>{symbol}</b>\n"
