@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <title>BINODEX SIGNAL</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
@@ -26,5 +27,6 @@ function setupChart(){if(!window.LightweightCharts)return;const el=$("chart");ch
 function draw(rows){if(!candleSeries||!Array.isArray(rows))return;candleSeries.setData(rows.filter(x=>x.time).map(x=>({time:x.time,open:x.open,high:x.high,low:x.low,close:x.close})));chart.timeScale().fitContent()}
 function val(v){return v==null?"—":typeof v==="number"?v.toFixed(5):v}
 $("go").onclick=async()=>{const symbol=$("asset").value;$("go").disabled=true;$("status").textContent="⏳ Получаю свечи и проверяю условия…";try{const res=await fetch("/api/analyze/"+encodeURIComponent(symbol)+"?interval="+interval);const d=await res.json();if(!res.ok)throw Error(d.detail||"Ошибка источника");$("result").hidden=false;draw(d.candles);$("direction").textContent=d.signal==="BUY"?"▲ BUY · ВВЕРХ":d.signal==="SELL"?"▼ SELL · ВНИЗ":"WAIT · НЕТ СИГНАЛА";$("direction").className="direction "+(d.signal==="BUY"?"buy":d.signal==="SELL"?"sell":"wait");$("subtitle").textContent=d.symbol+" · "+d.interval;$("price").textContent=val(d.price);$("score").textContent=d.score+"/"+d.score_max;$("rsi").textContent=val(d.rsi);$("ema").textContent=val(d.ema9)+" / "+val(d.ema21);$("regime").textContent=d.market_regime;$("macd").textContent=val(d.macd);$("structure").textContent=d.smc_direction;$("bos").textContent=d.bos;$("choch").textContent=d.choch;$("sweep").textContent=d.liquidity_sweep;$("source").textContent="Источник: "+d.source+". "+d.note;$("status").textContent="Анализ завершён."}catch(e){$("result").hidden=true;$("status").textContent="⚠️ Анализ не выполнен: "+e.message}finally{$("go").disabled=false}};
+if(window.Telegram&&window.Telegram.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();document.documentElement.style.setProperty("--tg-viewport-height",Telegram.WebApp.viewportHeight+"px");Telegram.WebApp.setHeaderColor("#071426");Telegram.WebApp.setBackgroundColor("#071426");}
 setupChart();
 </script></body></html>
