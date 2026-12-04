@@ -149,6 +149,7 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         market = data.split(":", 1)[1]
         context.user_data["market"] = market
         context.user_data["symbol"] = "USD/JPY" if market == "forex" else "USD/JPY-OTC"
+        context.user_data["interval"] = "1m"
         await show_terminal(q, context, edit=True)
         return
     if data == "assets":
