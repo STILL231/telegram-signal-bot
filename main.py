@@ -51,6 +51,10 @@ def terminal_keyboard(context):
         [InlineKeyboardButton(("✓ " if interval == "1m" else "") + "1 MIN", callback_data="tf:1m"),
          InlineKeyboardButton(("✓ " if interval == "5m" else "") + "5 MIN", callback_data="tf:5m"),
          InlineKeyboardButton(("✓ " if interval == "15m" else "") + "15 MIN", callback_data="tf:15m")],
+    ])
+    if market == "otc":
+        rows.append([InlineKeyboardButton(("✓ " if interval == "30s" else "") + "⚡ 30 SEC", callback_data="tf:30s")])
+    rows.extend([
         [InlineKeyboardButton("⚡ ПОЛУЧИТЬ СИГНАЛ", callback_data="signal")],
     ])
     return InlineKeyboardMarkup(rows)
@@ -161,7 +165,11 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await show_terminal(q, context, edit=True)
         return
     if data.startswith("tf:"):
-        context.user_data["interval"] = data.split(":", 1)[1]
+        chosen = data.split(":", 1)[1]
+        if chosen == "30s" and context.user_data.get("market", "forex") != "otc":
+            await q.answer("30 секунд доступны только для BinoDex OTC.", show_alert=True)
+            return
+        context.user_data["interval"] = chosen
         await show_terminal(q, context, edit=True)
         return
     if data == "signal":
