@@ -1,45 +1,34 @@
 <!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NOVA SIGNAL</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NOVA SIGNAL — Forex & OTC</title>
 <style>
 :root{color-scheme:dark;--bg:#080d19;--panel:#111a2b;--line:#24334d;--muted:#91a2bd;--blue:#6aa9ff}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#182b4b 0,transparent 36%),var(--bg);color:#eef4ff;font:16px system-ui, sans-serif}
-main{max-width:760px;margin:auto;padding:28px 18px}.brand{font-weight:800;letter-spacing:2px;color:var(--blue)}h1{font-size:30px;margin:12px 0 6px}.muted{color:var(--muted)}.panel{background:#111a2b;border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:18px}
-.row{display:flex;gap:10px;flex-wrap:wrap}input,select,button{background:#0b1322;color:#eef4ff;border:1px solid var(--line);border-radius:11px;padding:13px;font:inherit}input{flex:1;min-width:150px}button{background:#245ba7;border:0;font-weight:700;cursor:pointer}button:disabled{opacity:.5}.signal{font-size:28px;font-weight:800;margin:8px 0}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.metric{background:#0b1322;padding:12px;border-radius:12px}.metric small{display:block;color:var(--muted)}.metric b{display:block;margin-top:5px;overflow-wrap:anywhere}.note{font-size:13px;color:var(--muted);line-height:1.5}
-</style></head>
-<body><main>
-<div class="brand">NOVA SIGNAL</div><h1>Анализ рынка</h1>
-<p class="muted">Технический анализ по реальным публичным свечам Binance Spot.</p>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#182b4b 0,transparent 36%),var(--bg);color:#eef4ff;font:16px system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:26px 18px}.brand{font-weight:850;letter-spacing:2px;color:var(--blue)}h1{font-size:29px;margin:12px 0 6px}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}input,select,button{background:#0b1322;color:#eef4ff;border:1px solid var(--line);border-radius:11px;padding:13px;font:inherit}input{flex:1;min-width:145px}button{background:#245ba7;border:0;font-weight:750;cursor:pointer}button:disabled{opacity:.5}.markets{display:flex;gap:9px}.markets button{flex:1}.markets button.active{background:#397ed7}.signal{font-size:28px;font-weight:850;margin:10px 0}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:15px}.metric{background:#0b1322;padding:12px;border-radius:12px}.metric small{display:block;color:var(--muted)}.metric b{display:block;margin-top:5px;overflow-wrap:anywhere}.subhead{margin:20px 0 8px;font-weight:800;color:#9bc4ff}.note{font-size:13px;color:var(--muted);line-height:1.5}
+</style></head><body><main>
+<div class="brand">NOVA SIGNAL</div><h1>Forex & OTC Market AI</h1><p class="muted">Анализ валютных и OTC-рынков · SMC · ликвидность</p>
 <section class="panel">
-<div class="row"><input id="symbol" value="BTCUSDT" aria-label="Торговая пара"><select id="interval"><option>1m</option><option selected>5m</option><option>15m</option><option>1h</option><option>4h</option><option>1d</option></select><button id="go">Анализировать</button></div>
-<div id="result" hidden>
-<div class="signal" id="signal"></div><div class="muted" id="subtitle"></div>
-<div class="grid" style="margin-top:16px">
+<div class="markets"><button id="forex" class="active">🌍 FOREX</button><button id="otc">⚡ OTC</button></div>
+<div class="row"><input id="symbol" value="EUR/USD" aria-label="Инструмент"><select id="interval"><option>1m</option><option selected>5m</option><option>15m</option><option>30m</option><option>1h</option><option>4h</option><option>1d</option></select><button id="go">АНАЛИЗ</button></div>
+<div id="result" hidden><div class="signal" id="signal"></div><div class="muted" id="subtitle"></div>
+<div class="grid">
 <div class="metric"><small>Цена</small><b id="price">—</b></div><div class="metric"><small>RSI</small><b id="rsi">—</b></div>
-<div class="metric"><small>EMA 9 / 21</small><b id="ema">—</b></div><div class="metric"><small>Оценка</small><b id="score">—</b></div>
+<div class="metric"><small>EMA 9 / 21</small><b id="ema">—</b></div><div class="metric"><small>Сила сигнала</small><b id="score">—</b></div>
 <div class="metric"><small>Вход</small><b id="entry">—</b></div><div class="metric"><small>Stop Loss</small><b id="sl">—</b></div>
-<div class="metric"><small>Take Profit</small><b id="tp">—</b></div><div class="metric"><small>Источник</small><b id="source">—</b></div>
-</div></div><p class="note" id="status">Нажми «Анализировать», чтобы получить данные.</p>
-</section>
-<p class="note">Сигналы не гарантируют прибыль. WAIT означает, что условий для направления недостаточно. Приложение не совершает сделки.</p>
-</main>
-<script>
-const $=id=>document.getElementById(id);
-const show=(id,v)=>$(id).textContent=v==null?"—":typeof v==="number"?v.toFixed(5):v;
-$("go").addEventListener("click",async()=>{
- const symbol=$("symbol").value.trim().toUpperCase(), interval=$("interval").value;
- $("go").disabled=true;$("status").textContent="Запрашиваю рыночные данные…";
- try{
-  const res=await fetch("/api/analyze/"+encodeURIComponent(symbol)+"?interval="+interval);
-  const data=await res.json();if(!res.ok)throw new Error(data.detail||"Ошибка запроса");
-  $("result").hidden=false;show("signal",data.signal);show("subtitle",data.symbol+" · "+data.interval+" · "+data.score+"/"+data.score_max);
-  ["price","rsi","entry","source"].forEach(k=>show(k,data[k]));
-  show("ema",data.ema9.toFixed(5)+" / "+data.ema21.toFixed(5));show("score",data.score+"/"+data.score_max);
-  show("sl",data.stop_loss);show("tp",data.take_profit);
-  $("status").textContent=data.note+" Источник: "+data.source;
- }catch(e){$("status").textContent="Не удалось получить анализ: "+e.message}
- finally{$("go").disabled=false}
-});
+<div class="metric"><small>Take Profit</small><b id="tp">—</b></div><div class="metric"><small>Режим рынка</small><b id="regime">—</b></div>
+</div><div class="subhead">🧠 SMC ANALYSIS</div><div class="grid">
+<div class="metric"><small>Структура</small><b id="structure">—</b></div><div class="metric"><small>BOS</small><b id="bos">—</b></div><div class="metric"><small>CHOCH</small><b id="choch">—</b></div><div class="metric"><small>Ликвидность</small><b id="sweep">—</b></div>
+</div><p class="note" id="source"></p></div><p class="note" id="status">Выбери рынок и инструмент, затем нажми «АНАЛИЗ».</p>
+</section><p class="note">Сигналы не гарантируют прибыль. WAIT означает отсутствие достаточных условий. Бот не открывает сделки.</p>
+</main><script>
+const $=id=>document.getElementById(id);let market="forex";
+function choose(m){market=m;$("forex").classList.toggle("active",m==="forex");$("otc").classList.toggle("active",m==="otc");$("symbol").value=m==="forex"?"EUR/USD":"EURUSD-OTC";$("interval").value=m==="forex"?"5m":"1m";$("status").textContent=m==="forex"?"Forex: валютные пары. Для получения свечей нужен ключ провайдера.":"OTC: инструменты OTC-брокера. Нужен подключённый поток его свечей."}
+$("forex").onclick=()=>choose("forex");$("otc").onclick=()=>choose("otc");
+function put(id,v){$(id).textContent=v==null?"—":typeof v==="number"?v.toFixed(5):v}
+$("go").onclick=async()=>{const symbol=$("symbol").value.trim(),interval=$("interval").value;$("go").disabled=true;$("status").textContent="Запрашиваю реальные свечи…";
+try{const u="/api/analyze/"+encodeURIComponent(symbol)+"?market="+market+"&interval="+interval;const res=await fetch(u);const d=await res.json();if(!res.ok)throw Error(d.detail||"Ошибка");
+$("result").hidden=false;["signal","price","rsi","entry","score","market_regime","smc_direction","bos","choch","liquidity_sweep"].forEach((k,i)=>put(({market_regime:"regime",smc_direction:"structure",liquidity_sweep:"sweep"}[k]||k),d[k]));
+put("subtitle",d.market+" · "+d.symbol+" · "+d.interval+" · "+d.score+"/"+d.score_max);put("ema",d.ema9.toFixed(5)+" / "+d.ema21.toFixed(5));put("sl",d.stop_loss);put("tp",d.take_profit);put("source","Источник: "+d.source+" · "+d.note);$("status").textContent="Анализ завершён.";
+}catch(e){$("result").hidden=true;$("status").textContent="Не удалось получить анализ: "+e.message}finally{$("go").disabled=false}};
 </script></body></html>
