@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: nova-signal-still231
+    name: telegram-signal-bot
     runtime: python
     buildCommand: pip install -r requirements.txt
     startCommand: python main.py
@@ -8,11 +8,5 @@ services:
     envVars:
       - key: TELEGRAM_BOT_TOKEN
         sync: false
-      - key: APP_BASE_URL
-        sync: false
-      - key: TWELVEDATA_API_KEY
-        sync: false
-      - key: OTC_CANDLES_URL
-        sync: false
-      - key: OTC_API_KEY
+      - key: OTCHARTS_API_KEY
         sync: false
