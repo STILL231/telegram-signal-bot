@@ -47,7 +47,7 @@ async def start(update:Update,context:ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
       "NOVA SIGNAL — анализ Forex и OTC.\n\n"
       "Выбери рынок кнопками ниже.\n"
-      "Команды:\n/forex EUR/USD — анализ Forex\n/otc EURUSD-OTC — анализ OTC",
+      "Команды:\n/forex EUR/USD — анализ Forex\n/otc EUR/USD-OTC — анализ OTC",
       reply_markup=menu())
 
 async def _send_analysis(message,symbol,market,interval="5m"):
@@ -64,7 +64,7 @@ async def forex_command(update:Update,context:ContextTypes.DEFAULT_TYPE):
     await _send_analysis(update.message,symbol,"forex",interval)
 
 async def otc_command(update:Update,context:ContextTypes.DEFAULT_TYPE):
-    symbol=context.args[0] if context.args else "EURUSD-OTC"
+    symbol=context.args[0] if context.args else "EUR/USD-OTC"
     interval=context.args[1] if len(context.args)>1 else "1m"
     await _send_analysis(update.message,symbol,"otc",interval)
 
@@ -86,13 +86,13 @@ async def callback(update:Update,context:ContextTypes.DEFAULT_TYPE):
     if q.data=="market:forex":
       await q.message.reply_text("🌍 FOREX\nПопулярные пары: EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CHF.\nПример: /forex EUR/USD")
     elif q.data=="market:otc":
-      await q.message.reply_text("⚡ OTC\nВыбери инструмент своего OTC-брокера.\nПример: /otc EURUSD-OTC\nПоток котировок брокера должен быть подключён.")
+      await q.message.reply_text("⚡ OTC\nВыбери инструмент своего OTC-брокера.\nПример: /otc EUR/USD-OTC\nПоток котировок брокера должен быть подключён.")
       
 async def help_command(update:Update,context:ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
       "/start — главное меню\n/forex EUR/USD — анализ валютной пары\n"
-      "/otc EURUSD-OTC — анализ OTC инструмента\n"
-      "/analyze otc EURUSD-OTC 1m — рынок, инструмент, таймфрейм")
+      "/otc EUR/USD-OTC — анализ OTC инструмента\n"
+      "/analyze otc EUR/USD-OTC 1m — рынок, инструмент, таймфрейм")
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):
