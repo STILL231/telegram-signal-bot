@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, WebAppInfo
 from telegram.ext import Application, CommandHandler, ContextTypes, CallbackQueryHandler
 from signal_engine import analyze
 
@@ -13,6 +13,7 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("binodex-signal")
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 PORT = int(os.getenv("PORT", "8000"))
+WEBAPP_URL = os.getenv("WEBAPP_URL", "https://telegram-signal-bot-7u0k.onrender.com").strip().rstrip("/")
 bot_app: Application | None = None
 
 # Free OTCharts tier is limited to five symbols. Keep the list explicit and never
@@ -42,7 +43,8 @@ def terminal_text(context):
 def terminal_keyboard(context):
     symbol = context.user_data.get("symbol", ASSETS[0])
     interval = context.user_data.get("interval", "1m")
-    rows = [[InlineKeyboardButton("💱 ВЫБРАТЬ АКТИВ", callback_data="assets")]]
+    rows = [[InlineKeyboardButton("🚀 ОТКРЫТЬ MINI APP", web_app=WebAppInfo(url=WEBAPP_URL))]]
+    rows.append([InlineKeyboardButton("💱 ВЫБРАТЬ АКТИВ", callback_data="assets")])
     rows.append([
         InlineKeyboardButton(("✓ " if interval == "30s" else "") + "30 SEC", callback_data="tf:30s"),
         InlineKeyboardButton(("✓ " if interval == "1m" else "") + "1 MIN", callback_data="tf:1m"),
