@@ -41,7 +41,10 @@ def terminal_text(context):
 def terminal_keyboard(context):
     market = context.user_data.get("market", "forex")
     interval = context.user_data.get("interval", "1m")
-    rows = [
+    rows = []
+    if APP_BASE_URL.startswith("https://"):
+        rows.append([InlineKeyboardButton("🚀 ОТКРЫТЬ TRADE TERMINAL", web_app=WebAppInfo(url=APP_BASE_URL))])
+    rows.extend([
         [InlineKeyboardButton("🌍 FOREX" + (" ✓" if market == "forex" else ""), callback_data="market:forex"),
          InlineKeyboardButton("⚡ OTC" + (" ✓" if market == "otc" else ""), callback_data="market:otc")],
         [InlineKeyboardButton("💱 ВЫБРАТЬ АКТИВ", callback_data="assets")],
@@ -49,9 +52,7 @@ def terminal_keyboard(context):
          InlineKeyboardButton(("✓ " if interval == "5m" else "") + "5 MIN", callback_data="tf:5m"),
          InlineKeyboardButton(("✓ " if interval == "15m" else "") + "15 MIN", callback_data="tf:15m")],
         [InlineKeyboardButton("⚡ ПОЛУЧИТЬ СИГНАЛ", callback_data="signal")],
-    ]
-    if APP_BASE_URL.startswith("https://"):
-        rows.append([InlineKeyboardButton("Открыть Mini App", web_app=WebAppInfo(url=APP_BASE_URL))])
+    ])
     return InlineKeyboardMarkup(rows)
 
 def assets_keyboard(context):
