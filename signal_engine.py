@@ -38,22 +38,25 @@ async def _forex_candles(symbol, interval):
     return [{"open":float(x["open"]),"high":float(x["high"]),"low":float(x["low"]),"close":float(x["close"])} for x in reversed(data["values"])]
 
 async def _otc_candles(symbol, interval):
-    endpoint=os.getenv("OTC_CANDLES_URL","").strip()
-    if not endpoint:
-        raise RuntimeError("OTC feed is not connected. Add the broker's authorized candle API URL as OTC_CANDLES_URL.")
-    headers={}
-    token=os.getenv("OTC_API_KEY","").strip()
-    if token: headers["Authorization"]="Bearer "+token
-    async with httpx.AsyncClient(timeout=15) as client:
-        response=await client.get(endpoint,params={"symbol":symbol,"interval":interval,"limit":120},headers=headers)
+    # OTCharts is a third-party, read-only BinoDex market-data feed, not an official BinoDex API.
+    key=os.getenv("OTCHARTS_API_KEY","").strip()
+    if not key:
+        raise RuntimeError("BinoDex OTC feed needs an OTCharts API key. Create a read-only key at otcharts.com, then add OTCHARTS_API_KEY in Render Environment.")
+    tf_seconds={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400}[interval]
+    headers={"Authorization":"Bearer "+key}
+    async with httpx.AsyncClient(timeout=20) as client:
+        response=await client.get("https://otcharts.com/v1/candles",params={
+            "venue":"binodex","symbol":symbol,"tf":tf_seconds,"limit":120
+        },headers=headers)
         response.raise_for_status(); data=response.json()
-    rows=data.get("candles",data) if isinstance(data,dict) else data
-    if not isinstance(rows,list): raise RuntimeError("OTC feed format must be a candle list or {candles:[...]}.")
+    rows=data.get("candles") if isinstance(data,dict) else None
+    if not isinstance(rows,list):
+        raise RuntimeError("OTCharts returned an unexpected candle response.")
     candles=[]
     for row in rows:
         try: candles.append({k:float(row[k]) for k in ("open","high","low","close")})
         except (KeyError,TypeError,ValueError): continue
-    if len(candles)<60: raise RuntimeError("OTC feed returned fewer than 60 valid candles.")
+    if len(candles)<60: raise RuntimeError(f"BinoDex feed returned only {len(candles)} valid candles; at least 60 are needed.")
     return candles[-120:]
 
 def _structure(candles):
@@ -106,5 +109,5 @@ async def analyze(symbol, interval="5m", market="forex"):
       "entry":price if signal!="WAIT" else None,
       "stop_loss":price-1.5*atr if signal=="BUY" else price+1.5*atr if signal=="SELL" else None,
       "take_profit":price+2*atr if signal=="BUY" else price-2*atr if signal=="SELL" else None,
-      "source":"Twelve Data Forex" if market=="forex" else "Configured OTC broker feed",
+      "source":"Twelve Data Forex" if market=="forex" else "OTCharts BinoDex feed (third-party, read-only)",
       "note":"Technical analysis only; not a guarantee or trade execution."}
