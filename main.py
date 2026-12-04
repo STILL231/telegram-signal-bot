@@ -8,6 +8,7 @@ import uvicorn
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp, Update, WebAppInfo
 from telegram.ext import Application, CommandHandler, ContextTypes, CallbackQueryHandler
 from signal_engine import analyze
+from forex_engine import analyze as analyze_forex
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("binodex-signal")
@@ -117,6 +118,15 @@ async def otc_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     await _send_analysis(update.message, update.effective_user.id, symbol, interval)
 
+async def forex_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    symbol = context.args[0].upper() if context.args else "EUR/USD"
+    interval = context.args[1] if len(context.args) > 1 else "1m"
+    try:
+        result = await analyze_forex(symbol, interval)
+        await update.message.reply_text(report(result).replace("BinoDex OTC", "Forex"), parse_mode="HTML")
+    except Exception as exc:
+        await update.message.reply_text(f"⚠️ Forex-анализ не выполнен: {exc}")
+
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "/start — открыть меню BinoDex\n"
@@ -156,6 +166,7 @@ async def lifespan(app: FastAPI):
         bot_app.add_handler(CommandHandler("start", start))
         bot_app.add_handler(CommandHandler("help", help_command))
         bot_app.add_handler(CommandHandler("otc", otc_command))
+        bot_app.add_handler(CommandHandler("forex", forex_command))
         bot_app.add_handler(CallbackQueryHandler(callback))
         await bot_app.initialize()
         # Expose the Mini App through Telegram's persistent chat menu as well
@@ -230,6 +241,34 @@ async def api_analyze(symbol: str, interval: str = "1m"):
         return await analyze(symbol, interval)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/forex/analyze/{symbol:path}")
+async def api_forex_analyze(symbol: str, interval: str = "1m"):
+    try:
+        return await analyze_forex(symbol, interval)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+@app.get("/api/forex/scan")
+async def api_forex_scan(interval: str = "1m"):
+    from forex_engine import ALLOWED_SYMBOLS
+    if interval not in ("1m", "5m", "15m"):
+        raise HTTPException(status_code=400, detail="Для Forex доступны 1m, 5m и 15m.")
+    results = []
+    for symbol in sorted(ALLOWED_SYMBOLS):
+        try:
+            item = await analyze_forex(symbol, interval)
+            results.append({"symbol": symbol, "signal": item["signal"], "score": item["score"],
+                            "price": item["price"], "rsi": item["rsi"], "market_regime": item["market_regime"],
+                            "error": None})
+        except Exception as exc:
+            results.append({"symbol": symbol, "signal": "ERROR", "score": None, "price": None,
+                            "rsi": None, "market_regime": "—", "error": str(exc)})
+    actionable = [x for x in results if x["signal"] in ("BUY", "SELL")]
+    best = max(actionable, key=lambda x: x["score"], default=None)
+    return {"market": "FOREX", "interval": interval, "scanned": len(results),
+            "signals": results, "best_signal": best}
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=PORT)
