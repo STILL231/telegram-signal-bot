@@ -23,12 +23,12 @@ main{max-width:760px;margin:auto;padding:26px 18px}.brand{font-weight:850;letter
 </section><p class="note">Сигналы не гарантируют прибыль. WAIT означает отсутствие достаточных условий. Бот не открывает сделки.</p>
 </main><script>
 const $=id=>document.getElementById(id);let market="forex";
-function choose(m){market=m;$("forex").classList.toggle("active",m==="forex");$("otc").classList.toggle("active",m==="otc");$("symbol").value=m==="forex"?"EUR/USD":"EURUSD-OTC";$("interval").value=m==="forex"?"5m":"1m";$("status").textContent=m==="forex"?"Forex: валютные пары. Для получения свечей нужен ключ провайдера.":"BinoDex OTC: нужен read-only ключ OTCharts в настройках сервера."}
+function choose(m){market=m;$("forex").classList.toggle("active",m==="forex");$("otc").classList.toggle("active",m==="otc");$("symbol").value=m==="forex"?"EUR/USD":"EUR/USD-OTC";$("interval").value=m==="forex"?"5m":"1m";$("status").textContent=m==="forex"?"Forex: валютные пары. Для получения свечей нужен ключ провайдера.":"BinoDex OTC: нужен read-only ключ OTCharts в настройках сервера. Формат пары: EUR/USD-OTC."}
 $("forex").onclick=()=>choose("forex");$("otc").onclick=()=>choose("otc");
 function put(id,v){$(id).textContent=v==null?"—":typeof v==="number"?v.toFixed(5):v}
 $("go").onclick=async()=>{const symbol=$("symbol").value.trim(),interval=$("interval").value;$("go").disabled=true;$("status").textContent="Запрашиваю реальные свечи…";
 try{const u="/api/analyze/"+encodeURIComponent(symbol)+"?market="+market+"&interval="+interval;const res=await fetch(u);const d=await res.json();if(!res.ok)throw Error(d.detail||"Ошибка");
-$("result").hidden=false;["signal","price","rsi","entry","score","market_regime","smc_direction","bos","choch","liquidity_sweep"].forEach((k,i)=>put(({market_regime:"regime",smc_direction:"structure",liquidity_sweep:"sweep"}[k]||k),d[k]));
+$("result").hidden=false;["signal","price","rsi","entry","score","market_regime","smc_direction","bos","choch","liquidity_sweep"].forEach(k=>put(({market_regime:"regime",smc_direction:"structure",liquidity_sweep:"sweep"}[k]||k),d[k]));
 put("subtitle",d.market+" · "+d.symbol+" · "+d.interval+" · "+d.score+"/"+d.score_max);put("ema",d.ema9.toFixed(5)+" / "+d.ema21.toFixed(5));put("sl",d.stop_loss);put("tp",d.take_profit);put("source","Источник: "+d.source+" · "+d.note);$("status").textContent="Анализ завершён.";
 }catch(e){$("result").hidden=true;$("status").textContent="Не удалось получить анализ: "+e.message}finally{$("go").disabled=false}};
 </script></body></html>
