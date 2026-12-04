@@ -185,6 +185,33 @@ async def health():
         "provider": "OTCharts BinoDex read-only; third-party, not official"
     }
 
+@app.get("/api/scan")
+async def api_scan(interval: str = "1m"):
+    if interval not in TIMEFRAMES:
+        raise HTTPException(status_code=400, detail="Поддерживаются 30s, 1m, 5m и 15m.")
+    results = []
+    # Sequential requests reduce bursts against the free third-party data tier.
+    for symbol in ASSETS:
+        try:
+            item = await analyze(symbol, interval)
+            results.append({
+                "symbol": symbol, "signal": item["signal"],
+                "score": item["score"], "price": item["price"],
+                "rsi": item["rsi"], "market_regime": item["market_regime"],
+                "error": None
+            })
+        except Exception as exc:
+            results.append({"symbol": symbol, "signal": "ERROR", "score": None,
+                            "price": None, "rsi": None, "market_regime": "—",
+                            "error": str(exc)})
+    actionable = [x for x in results if x["signal"] in ("BUY", "SELL")]
+    best = max(actionable, key=lambda x: x["score"], default=None)
+    return {"market": "BINODEX OTC", "interval": interval,
+            "scanned": len(results), "signals": results,
+            "best_signal": best,
+            "note": "Сканирование ограничено пятью инструментами доступного тарифа источника данных."}
+
+
 @app.get("/api/analyze/{symbol:path}")
 async def api_analyze(symbol: str, interval: str = "1m"):
     try:
