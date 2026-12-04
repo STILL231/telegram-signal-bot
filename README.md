@@ -1,33 +1,25 @@
-# NOVA SIGNAL
+# NOVA SIGNAL — Forex & OTC
 
-Telegram market-analysis bot with a lightweight Telegram Mini App.
+Telegram market-analysis bot and Mini App. Binance/Crypto has been removed.
 
-## Current data support
-- **Crypto:** public Binance spot candles (no API key required for public market data).
-- **Forex / OTC / BinoDex:** not enabled until a reliable, permitted quote feed is configured. The app must not fabricate prices or signals.
+## Markets
+- Forex: Twelve Data candle API (requires `TWELVEDATA_API_KEY`).
+- OTC: broker-specific authorized candle endpoint (requires `OTC_CANDLES_URL`; optional `OTC_API_KEY`).
 
-## Features
-- Telegram commands: `/start`, `/analyze BTCUSDT`, `/help`
-- BUY / SELL / WAIT analysis based on EMA trend, RSI, MACD and ADX-style trend strength.
-- Entry reference, ATR-based stop and target estimates when enough candle data is available.
-- FastAPI backend and mobile-friendly Mini App.
-- No automatic trading or order placement.
+OTC data is not a single universal feed. The app deliberately refuses to invent OTC prices or candles when the broker feed is not configured.
 
-## Run locally
-1. Create a Telegram bot with BotFather and set `TELEGRAM_BOT_TOKEN`.
-2. Install dependencies: `pip install -r requirements.txt`
-3. Run: `python main.py`
-4. Open `http://localhost:8000` for the Mini App.
+## Telegram commands
+- `/start` — menu
+- `/forex EUR/USD` — Forex analysis
+- `/otc EURUSD-OTC` — OTC analysis
+- `/analyze otc EURUSD-OTC 1m` — explicit market, symbol and timeframe
 
-Optional:
-- `APP_BASE_URL`: public HTTPS URL for the Mini App button.
-- `PORT`: web server port (Render sets this automatically).
+## Analysis
+EMA 9/21, RSI, MACD, market regime, simplified SMC structure (BOS/CHOCH), liquidity sweep, BUY/SELL/WAIT, ATR-based illustrative SL/TP. These are analysis estimates, not guaranteed outcomes. No orders are placed.
 
-## Deploy on Render
-Create a Python web service from this repository:
-- Build command: `pip install -r requirements.txt`
-- Start command: `python main.py`
-- Add environment variable `TELEGRAM_BOT_TOKEN`.
-
-## Important
-Signals are technical analysis, not guaranteed outcomes. Backtest before relying on them. Never treat a WAIT result as a trade. No win-rate is claimed without measured, reproducible results.
+## Render environment
+- `TELEGRAM_BOT_TOKEN`
+- `APP_BASE_URL`
+- `TWELVEDATA_API_KEY`
+- `OTC_CANDLES_URL` (broker endpoint returning `[{open,high,low,close},...]` or `{candles:[...]}`)
+- `OTC_API_KEY` (optional Bearer token)
