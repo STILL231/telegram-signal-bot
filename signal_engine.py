@@ -21,9 +21,11 @@ def rsi(values, period=14):
         ag=(ag*(period-1)+g[i])/period; al=(al*(period-1)+l[i])/period
     return 100.0 if al==0 else 100-100/(1+ag/al)
 
-INTERVALS={"1m":"1min","5m":"5min","15m":"15min","30m":"30min","1h":"1h","4h":"4h","1d":"1day"}
+INTERVALS={"30s":None,"1m":"1min","5m":"5min","15m":"15min","30m":"30min","1h":"1h","4h":"4h","1d":"1day"}
 
 async def _forex_candles(symbol, interval):
+    if interval == "30s":
+        raise RuntimeError("Таймфрейм 30 секунд доступен для BinoDex OTC; источник Twelve Data для Forex не предоставляет 30-секундные свечи.")
     key=os.getenv("TWELVEDATA_API_KEY","").strip()
     if not key:
         raise RuntimeError("Forex feed is not configured. Add TWELVEDATA_API_KEY in Render Environment.")
@@ -35,14 +37,14 @@ async def _forex_candles(symbol, interval):
         response.raise_for_status(); data=response.json()
     if "values" not in data:
         raise RuntimeError(data.get("message","Forex provider returned no candle data."))
-    return [{"open":float(x["open"]),"high":float(x["high"]),"low":float(x["low"]),"close":float(x["close"])} for x in reversed(data["values"])]
+    return [{"time":int(__import__("datetime").datetime.fromisoformat(x["datetime"].replace("Z","+00:00")).timestamp()),"open":float(x["open"]),"high":float(x["high"]),"low":float(x["low"]),"close":float(x["close"])} for x in reversed(data["values"])]
 
 async def _otc_candles(symbol, interval):
     # OTCharts is a third-party, read-only BinoDex market-data feed, not an official BinoDex API.
     key=os.getenv("OTCHARTS_API_KEY","").strip()
     if not key:
         raise RuntimeError("BinoDex OTC feed needs an OTCharts API key. Create a read-only key at otcharts.com, then add OTCHARTS_API_KEY in Render Environment.")
-    tf_seconds={"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400}[interval]
+    tf_seconds={"30s":30,"1m":60,"5m":300,"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400}[interval]
     headers={"Authorization":"Bearer "+key}
     async with httpx.AsyncClient(timeout=20) as client:
         response=await client.get("https://otcharts.com/v1/candles",params={
@@ -54,7 +56,7 @@ async def _otc_candles(symbol, interval):
         raise RuntimeError("OTCharts returned an unexpected candle response.")
     candles=[]
     for row in rows:
-        try: candles.append({k:float(row[k]) for k in ("open","high","low","close")})
+        try: candles.append({"time":int(row["time"]),**{k:float(row[k]) for k in ("open","high","low","close")}})
         except (KeyError,TypeError,ValueError): continue
     if len(candles)<60: raise RuntimeError(f"BinoDex feed returned only {len(candles)} valid candles; at least 60 are needed.")
     return candles[-120:]
@@ -110,4 +112,5 @@ async def analyze(symbol, interval="5m", market="forex"):
       "stop_loss":price-1.5*atr if signal=="BUY" else price+1.5*atr if signal=="SELL" else None,
       "take_profit":price+2*atr if signal=="BUY" else price-2*atr if signal=="SELL" else None,
       "source":"Twelve Data Forex" if market=="forex" else "OTCharts BinoDex feed (third-party, read-only)",
-      "note":"Technical analysis only; not a guarantee or trade execution."}
+      "note":"Technical analysis only; not a guarantee or trade execution.",
+      "candles":candles[-100:]}
