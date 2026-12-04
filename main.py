@@ -124,7 +124,7 @@ async def home(): return FileResponse("web/index.html")
 async def health():
     return {"status":"ok","telegram_configured":bool(TOKEN),
       "forex_configured":bool(os.getenv("TWELVEDATA_API_KEY")),
-      "otc_configured":bool(os.getenv("OTC_CANDLES_URL"))}
+      "otc_configured":bool(os.getenv("OTCHARTS_API_KEY")),"otc_provider":"OTCharts BinoDex (third-party, read-only)"}
 
 @app.get("/api/analyze/{symbol:path}")
 async def api_analyze(symbol:str,market:str="forex",interval:str="5m"):
