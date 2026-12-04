@@ -1,80 +1,73 @@
 from __future__ import annotations
-import logging, os
+import logging, os, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CommandHandler, ContextTypes, CallbackQueryHandler
 from signal_engine import analyze
 
 logging.basicConfig(level=logging.INFO)
-log = logging.getLogger("nova-signal")
+log = logging.getLogger("binodex-signal")
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-APP_BASE_URL = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
 PORT = int(os.getenv("PORT", "8000"))
 bot_app: Application | None = None
 
-FOREX_PAIRS = ["EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CHF", "USD/CAD", "NZD/USD", "EUR/JPY"]
-OTC_PAIRS = ["EUR/USD-OTC", "GBP/USD-OTC", "USD/JPY-OTC", "AUD/NZD-OTC", "EUR/JPY-OTC", "GBP/JPY-OTC"]
+# Free OTCharts tier is limited to five symbols. Keep the list explicit and never
+# pretend this is the complete BinoDex catalogue.
+ASSETS = ["EUR/USD-OTC", "GBP/USD-OTC", "USD/JPY-OTC", "AUD/NZD-OTC", "EUR/JPY-OTC"]
+TIMEFRAMES = ["30s", "1m", "5m", "15m"]
+LAST_REQUEST: dict[int, float] = {}
+COOLDOWN_SECONDS = 8
 
 def fmt(v):
     return "—" if v is None else f"{v:.5f}"
 
 def terminal_text(context):
-    market = context.user_data.get("market", "forex")
-    symbol = context.user_data.get("symbol", "USD/JPY" if market == "forex" else "USD/JPY-OTC")
+    symbol = context.user_data.get("symbol", ASSETS[0])
     interval = context.user_data.get("interval", "1m")
-    market_label = "FOREX" if market == "forex" else "OTC"
     return (
-        "📈 <b>NOVA SIGNAL · TRADE TERMINAL</b>\n"
+        "⚡ <b>BINODEX SIGNAL</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
-        f"🌐 Рынок: <b>{market_label}</b>\n"
-        f"💱 Актив: <b>{symbol}</b>\n"
-        f"⏱ Экспирация: <b>{interval}</b>\n"
+        "🌐 Площадка: <b>BinoDex OTC</b>\n"
+        f"💱 Инструмент: <b>{symbol}</b>\n"
+        f"⏱ Таймфрейм: <b>{interval}</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
-        "Выбери рынок и актив, затем нажми «ПОЛУЧИТЬ СИГНАЛ».\n"
-        "<i>Бот анализирует рынок, но не открывает сделки.</i>"
+        "Выбери инструмент и таймфрейм, затем запроси анализ.\n"
+        "<i>Бот читает котировки и не открывает сделки.</i>"
     )
 
 def terminal_keyboard(context):
-    market = context.user_data.get("market", "forex")
+    symbol = context.user_data.get("symbol", ASSETS[0])
     interval = context.user_data.get("interval", "1m")
-    rows = []
-    if APP_BASE_URL.startswith("https://"):
-        rows.append([InlineKeyboardButton("🚀 ОТКРЫТЬ TRADE TERMINAL", web_app=WebAppInfo(url=APP_BASE_URL))])
-    rows.extend([
-        [InlineKeyboardButton("🌍 FOREX" + (" ✓" if market == "forex" else ""), callback_data="market:forex"),
-         InlineKeyboardButton("⚡ OTC" + (" ✓" if market == "otc" else ""), callback_data="market:otc")],
-        [InlineKeyboardButton("💱 ВЫБРАТЬ АКТИВ", callback_data="assets")],
-        [InlineKeyboardButton(("✓ " if interval == "1m" else "") + "1 MIN", callback_data="tf:1m"),
-         InlineKeyboardButton(("✓ " if interval == "5m" else "") + "5 MIN", callback_data="tf:5m"),
-         InlineKeyboardButton(("✓ " if interval == "15m" else "") + "15 MIN", callback_data="tf:15m")],
+    rows = [[InlineKeyboardButton("💱 ВЫБРАТЬ АКТИВ", callback_data="assets")]]
+    rows.append([
+        InlineKeyboardButton(("✓ " if interval == "30s" else "") + "30 SEC", callback_data="tf:30s"),
+        InlineKeyboardButton(("✓ " if interval == "1m" else "") + "1 MIN", callback_data="tf:1m"),
     ])
-    if market == "otc":
-        rows.append([InlineKeyboardButton(("✓ " if interval == "30s" else "") + "⚡ 30 SEC", callback_data="tf:30s")])
-    rows.extend([
-        [InlineKeyboardButton("⚡ ПОЛУЧИТЬ СИГНАЛ", callback_data="signal")],
+    rows.append([
+        InlineKeyboardButton(("✓ " if interval == "5m" else "") + "5 MIN", callback_data="tf:5m"),
+        InlineKeyboardButton(("✓ " if interval == "15m" else "") + "15 MIN", callback_data="tf:15m"),
     ])
+    rows.append([InlineKeyboardButton("⚡ ПОЛУЧИТЬ АНАЛИЗ", callback_data="signal")])
     return InlineKeyboardMarkup(rows)
 
-def assets_keyboard(context):
-    market = context.user_data.get("market", "forex")
-    pairs = FOREX_PAIRS if market == "forex" else OTC_PAIRS
-    rows = [[InlineKeyboardButton(pair, callback_data="pair:" + market + ":" + pair)] for pair in pairs]
+def assets_keyboard():
+    rows = [[InlineKeyboardButton(pair, callback_data="pair:" + pair)] for pair in ASSETS]
     rows.append([InlineKeyboardButton("⬅️ НАЗАД", callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
 def report(r):
     direction = {"BUY": "🟢 BUY · ВВЕРХ", "SELL": "🔴 SELL · ВНИЗ", "WAIT": "⚪ WAIT · НЕТ СИГНАЛА"}.get(r["signal"], r["signal"])
     return (
-        "⚡ <b>NOVA SIGNAL</b>\n"
+        "⚡ <b>BINODEX SIGNAL</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
-        f"📊 <b>{r['symbol']}</b> · {r['market']}\n"
-        f"⏱ Экспирация: <b>{r['interval']}</b>\n"
+        f"📊 <b>{r['symbol']}</b> · BinoDex OTC\n"
+        f"⏱ Таймфрейм: <b>{r['interval']}</b>\n"
         f"🎯 Направление: <b>{direction}</b>\n"
-        f"📶 Сила условий: <b>{r['score']}/{r['score_max']}</b>\n"
+        f"📶 Условия: <b>{r['score']}/{r['score_max']}</b>\n"
         f"💰 Цена: <code>{fmt(r['price'])}</code>\n"
         f"📉 RSI: {fmt(r['rsi'])}\n"
         f"EMA 9/21: {fmt(r['ema9'])} / {fmt(r['ema21'])}\n"
@@ -83,59 +76,50 @@ def report(r):
         f"Структура: {r['smc_direction']}\nBOS: {r['bos']}\nCHOCH: {r['choch']}\n"
         f"💧 Ликвидность: {r['liquidity_sweep']}\n\n"
         f"Источник котировок: {r['source']}\n"
-        "<i>Только аналитический сигнал. Не гарантия результата и не команда на автоматическую сделку.</i>"
+        "<i>Только аналитическая информация. Это не гарантия результата и не команда на сделку.</i>"
     )
 
-async def show_terminal(update_or_message, context, edit=False):
-    text = terminal_text(context)
-    keyboard = terminal_keyboard(context)
+async def show_terminal(target, context, edit=False):
     if edit:
-        await update_or_message.edit_message_text(text, reply_markup=keyboard, parse_mode="HTML")
+        await target.edit_message_text(terminal_text(context), reply_markup=terminal_keyboard(context), parse_mode="HTML")
     else:
-        await update_or_message.reply_text(text, reply_markup=keyboard, parse_mode="HTML")
+        await target.reply_text(terminal_text(context), reply_markup=terminal_keyboard(context), parse_mode="HTML")
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data.setdefault("market", "forex")
-    context.user_data.setdefault("symbol", "USD/JPY")
+    context.user_data.setdefault("symbol", ASSETS[0])
     context.user_data.setdefault("interval", "1m")
     await show_terminal(update.message, context)
 
-async def _send_analysis(message, symbol, market, interval="1m"):
-    await message.reply_text(f"⏳ Запрашиваю закрытые свечи {symbol} ({market.upper()}, {interval})…")
+async def _send_analysis(message, user_id, symbol, interval):
+    now = time.monotonic()
+    previous = LAST_REQUEST.get(user_id, 0)
+    if now - previous < COOLDOWN_SECONDS:
+        await message.reply_text("⏳ Подожди несколько секунд перед следующим запросом.")
+        return
+    LAST_REQUEST[user_id] = now
+    await message.reply_text(f"⏳ Получаю свечи BinoDex: {symbol} · {interval}…")
     try:
-        result = await analyze(symbol, interval, market)
+        result = await analyze(symbol, interval)
         await message.reply_text(report(result), parse_mode="HTML")
     except Exception as exc:
-        await message.reply_text(f"⚠️ Не удалось получить сигнал: {exc}\nПроверь подключение источника котировок.")
-
-async def forex_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    symbol = context.args[0] if context.args else "EUR/USD"
-    interval = context.args[1] if len(context.args) > 1 else "1m"
-    await _send_analysis(update.message, symbol, "forex", interval)
+        await message.reply_text(
+            f"⚠️ Анализ не выполнен: {exc}\n"
+            "Бот не подставляет случайные цены и не выдаёт выдуманные сигналы."
+        )
 
 async def otc_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    symbol = context.args[0] if context.args else "EUR/USD-OTC"
+    symbol = context.args[0] if context.args else ASSETS[0]
     interval = context.args[1] if len(context.args) > 1 else "1m"
-    await _send_analysis(update.message, symbol, "otc", interval)
-
-async def analyze_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    market, symbol, interval = "forex", "EUR/USD", "1m"
-    if context.args:
-        if context.args[0].lower() in {"otc", "forex"}:
-            market = context.args[0].lower()
-            if len(context.args) > 1: symbol = context.args[1]
-            if len(context.args) > 2: interval = context.args[2]
-        else:
-            symbol = context.args[0]
-            if len(context.args) > 1: interval = context.args[1]
-    await _send_analysis(update.message, symbol, market, interval)
+    if symbol not in ASSETS or interval not in TIMEFRAMES:
+        await update.message.reply_text("Формат: /otc EUR/USD-OTC 1m\nДоступные таймфреймы: 30s, 1m, 5m, 15m.")
+        return
+    await _send_analysis(update.message, update.effective_user.id, symbol, interval)
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "/start — открыть Trade Terminal\n"
-        "/forex EUR/USD 1m — анализ Forex\n"
-        "/otc EUR/USD-OTC 1m — анализ OTC\n"
-        "/analyze otc EUR/USD-OTC 1m — общий анализ"
+        "/start — открыть меню BinoDex\n"
+        "/otc EUR/USD-OTC 1m — получить анализ\n"
+        "Доступно: 30s, 1m, 5m, 15m. Только BinoDex OTC."
     )
 
 async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -144,50 +128,23 @@ async def callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = q.data or ""
     if data == "home":
         await show_terminal(q, context, edit=True)
-        return
-    if data.startswith("market:"):
-        market = data.split(":", 1)[1]
-        context.user_data["market"] = market
-        context.user_data["symbol"] = "USD/JPY" if market == "forex" else "USD/JPY-OTC"
-        context.user_data["interval"] = "1m"
+    elif data == "assets":
+        await q.edit_message_text("💱 <b>ВЫБЕРИ ИНСТРУМЕНТ BINODEX</b>", reply_markup=assets_keyboard(), parse_mode="HTML")
+    elif data.startswith("pair:"):
+        symbol = data.split(":", 1)[1]
+        if symbol in ASSETS:
+            context.user_data["symbol"] = symbol
         await show_terminal(q, context, edit=True)
-        return
-    if data == "assets":
-        await q.edit_message_text(
-            "💱 <b>ВЫБЕРИ ИНСТРУМЕНТ</b>\n"
-            "Рынок: " + context.user_data.get("market", "forex").upper(),
-            reply_markup=assets_keyboard(context), parse_mode="HTML"
-        )
-        return
-    if data.startswith("pair:"):
-        _, market, symbol = data.split(":", 2)
-        context.user_data["market"] = market
-        context.user_data["symbol"] = symbol
+    elif data.startswith("tf:"):
+        interval = data.split(":", 1)[1]
+        if interval in TIMEFRAMES:
+            context.user_data["interval"] = interval
         await show_terminal(q, context, edit=True)
-        return
-    if data.startswith("tf:"):
-        chosen = data.split(":", 1)[1]
-        if chosen == "30s" and context.user_data.get("market", "forex") != "otc":
-            await q.answer("30 секунд доступны только для BinoDex OTC.", show_alert=True)
-            return
-        context.user_data["interval"] = chosen
-        await show_terminal(q, context, edit=True)
-        return
-    if data == "signal":
-        market = context.user_data.get("market", "forex")
-        symbol = context.user_data.get("symbol", "USD/JPY")
+    elif data == "signal":
+        symbol = context.user_data.get("symbol", ASSETS[0])
         interval = context.user_data.get("interval", "1m")
-        await q.message.reply_text(f"⏳ Анализирую {symbol} · {interval}…")
-        try:
-            result = await analyze(symbol, interval, market)
-            await q.message.reply_text(report(result), parse_mode="HTML")
-        except Exception as exc:
-            await q.message.reply_text(
-                f"⚠️ Источник данных пока недоступен: {exc}\n"
-                "Сигнал не сформирован — бот не подставляет случайные котировки."
-            )
+        await _send_analysis(q.message, q.from_user.id, symbol, interval)
         await show_terminal(q.message, context)
-        return
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -196,14 +153,12 @@ async def lifespan(app: FastAPI):
         bot_app = Application.builder().token(TOKEN).build()
         bot_app.add_handler(CommandHandler("start", start))
         bot_app.add_handler(CommandHandler("help", help_command))
-        bot_app.add_handler(CommandHandler("forex", forex_command))
         bot_app.add_handler(CommandHandler("otc", otc_command))
-        bot_app.add_handler(CommandHandler("analyze", analyze_command))
         bot_app.add_handler(CallbackQueryHandler(callback))
         await bot_app.initialize()
         await bot_app.start()
         await bot_app.updater.start_polling(drop_pending_updates=True)
-        log.info("Telegram polling started")
+        log.info("BinoDex Telegram polling started")
     else:
         log.warning("TELEGRAM_BOT_TOKEN is not set; Telegram polling disabled")
     yield
@@ -212,7 +167,7 @@ async def lifespan(app: FastAPI):
         await bot_app.stop()
         await bot_app.shutdown()
 
-app = FastAPI(title="NOVA SIGNAL", lifespan=lifespan)
+app = FastAPI(title="BinoDex Signal", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory="web"), name="static")
 
 @app.get("/")
@@ -224,15 +179,14 @@ async def health():
     return {
         "status": "ok",
         "telegram_configured": bool(TOKEN),
-        "forex_configured": bool(os.getenv("TWELVEDATA_API_KEY")),
-        "otc_configured": bool(os.getenv("OTCHARTS_API_KEY")),
-        "otc_provider": "OTCharts BinoDex (third-party, read-only)"
+        "binodex_data_key_configured": bool(os.getenv("OTCHARTS_API_KEY")),
+        "provider": "OTCharts BinoDex read-only; third-party, not official"
     }
 
 @app.get("/api/analyze/{symbol:path}")
-async def api_analyze(symbol: str, market: str = "forex", interval: str = "1m"):
+async def api_analyze(symbol: str, interval: str = "1m"):
     try:
-        return await analyze(symbol, interval, market)
+        return await analyze(symbol, interval)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
