@@ -23,7 +23,7 @@ document.getElementById('refresh').addEventListener('click',()=>{tick();const b=
 </script>
 <script>
 const API_BASE="https://nebula-trader-api.onrender.com";
-const statusNode=document.querySelector(".signal p");\nfetch("/api/health").then(r=>r.json()).then(d=>{const n=document.getElementById("connection");if(n){n.textContent=d.provider_configured?"ИСТОЧНИК НАСТРОЕН":"НУЖЕН КЛЮЧ OTCHARTS";n.querySelector?.(".dot")?.style.setProperty("background",d.provider_configured?"#42d6a0":"#f4c66a");}}).catch(()=>{const n=document.getElementById("connection");if(n)n.textContent="API НЕДОСТУПЕН";});
+const statusNode=document.querySelector(".signal p");\nfetch(API_BASE+"/api/health").then(r=>r.json()).then(d=>{const n=document.getElementById("connection");if(n){n.textContent=d.provider_configured?"ИСТОЧНИК НАСТРОЕН":"НУЖЕН КЛЮЧ OTCHARTS";n.querySelector?.(".dot")?.style.setProperty("background",d.provider_configured?"#42d6a0":"#f4c66a");}}).catch(()=>{const n=document.getElementById("connection");if(n)n.textContent="API НЕДОСТУПЕН";});
 const scanBtn=document.getElementById("scan");
 const scanText=scanBtn.textContent;
 function fmt(v){return v===null||v===undefined?"—":Number(v).toFixed(5)}
